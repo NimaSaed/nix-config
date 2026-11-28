@@ -178,7 +178,7 @@ in
                 volumes = [
                   "${volumes.jellyfin_cache.ref}:/cache"
                   "${volumes.jellyfin_config.ref}:/config"
-                  "/data/media:/media:ro"
+                  "/data/media:/media"
                 ];
 
                 devices = [ "/dev/dri:/dev/dri" ];
