@@ -309,6 +309,9 @@ in
                   TRAEFIK_CERTIFICATESRESOLVERS_LETSENCRYPT_ACME_DNSCHALLENGE_PROVIDER = "desec";
                   TRAEFIK_CERTIFICATESRESOLVERS_LETSENCRYPT_ACME_DNSCHALLENGE_RESOLVERS = "45.54.76.1:53,157.53.224.1:53";
                   TRAEFIK_CERTIFICATESRESOLVERS_LETSENCRYPT_ACME_STORAGE = "/data/acme.json";
+                  # ECDSA leaf on the all-ECDSA chain: the X2 chain is only offered for EC keys
+                  TRAEFIK_CERTIFICATESRESOLVERS_LETSENCRYPT_ACME_KEYTYPE = "EC384";
+                  TRAEFIK_CERTIFICATESRESOLVERS_LETSENCRYPT_ACME_PREFERREDCHAIN = "ISRG Root X2";
                   TRAEFIK_SERVERSTRANSPORT_INSECURESKIPVERIFY = "true";
                 }
                 // lib.optionalAttrs cfg.useAcmeStaging {
