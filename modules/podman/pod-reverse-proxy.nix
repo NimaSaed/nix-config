@@ -312,6 +312,7 @@ in
                   # ECDSA leaf on the all-ECDSA chain: the X2 chain is only offered for EC keys
                   TRAEFIK_CERTIFICATESRESOLVERS_LETSENCRYPT_ACME_KEYTYPE = "EC384";
                   TRAEFIK_CERTIFICATESRESOLVERS_LETSENCRYPT_ACME_PREFERREDCHAIN = "ISRG Root X2";
+                  DESEC_PROPAGATION_TIMEOUT = "600";
                   TRAEFIK_SERVERSTRANSPORT_INSECURESKIPVERIFY = "true";
                 }
                 // lib.optionalAttrs cfg.useAcmeStaging {
