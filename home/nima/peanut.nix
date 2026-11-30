@@ -332,7 +332,14 @@ in
 
     # Desktop applications (GL handled globally via /run/opengl-driver)
     slack # Team chat
-    unstable.zoom-us # Video conferencing
+    # Video conferencing. Zoom runs in a bwrap FHS sandbox whose /etc/localtime
+    # points at the host's (/.host-etc/localtime). On NixOS that resolves via
+    # /etc/zoneinfo, but Ubuntu's is a symlink into /usr/share/zoneinfo, which
+    # doesn't exist in the sandbox's own /usr — so the link dangles, Zoom runs
+    # in UTC and reports "Calendar sync failed: couldn't detect your device's
+    # time zone". Adding tzdata to the FHS env provides /usr/share/zoneinfo,
+    # making the host symlink resolve (and keep its Region/City name).
+    (unstable.zoom-us.override { targetPkgs = p: [ p.tzdata ]; })
     bitwarden-desktop # Password manager (GUI)
     # ZSA's app for flashing keyboard firmware and pairing with Oryx. Device
     # access (DFU bootloader, hidraw) needs the udev rules installed system-side
