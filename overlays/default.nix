@@ -23,4 +23,5 @@ final: prev: {
   # are reachable as pkgs.<name> from any host.
   nebius-cli = final.callPackage ../pkgs/nebius-cli { };
   npc = final.callPackage ../pkgs/nebius-cli/npc.nix { };
+  nebius-test-certs = final.callPackage ../pkgs/nebius-cli/test-certs.nix { };
 }
