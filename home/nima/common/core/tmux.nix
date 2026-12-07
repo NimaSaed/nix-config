@@ -53,7 +53,10 @@
       # modifyOtherKeys protocol so TUIs like pi can distinguish them. Without
       # this tmux collapses e.g. Shift+Enter down to a plain Enter.
       set -s extended-keys on
-      set -g extended-keys-format csi-u
+      # -q: the option only exists in tmux >= 3.5. This config is also shipped
+      # to remote hosts (see remote.conf below) that may run an older tmux,
+      # where it would otherwise report "invalid option" at every start.
+      set -gq extended-keys-format csi-u
       set -as terminal-features 'xterm*:extkeys'
 
       # =========================================================================
@@ -168,4 +171,32 @@
       set-option -g default-command ${pkgs.bash}/bin/bash
     '';
   };
+
+  # ===========================================================================
+  # Portable copy for non-Nix remote hosts
+  # ===========================================================================
+  # The `tssh` shell function (bash.nix) sends this file over SSH and starts
+  # tmux with it. It is the generated tmux.conf minus the lines that only work
+  # on this machine:
+  #   - anything naming a /nix/store path (wl-copy binding, default-shell,
+  #     default-command): those paths do not exist on the remote, and a missing
+  #     default-command makes every pane exit immediately;
+  #   - the macOS pbcopy binding.
+  # tmux has no default `y` in copy-mode-vi, so the dropped clipboard binding
+  # is replaced by one that copies to the tmux buffer; set-clipboard then
+  # forwards it to the local terminal's clipboard through OSC 52.
+  xdg.configFile."tmux/remote.conf".text =
+    let
+      full = config.xdg.configFile."tmux/tmux.conf".text;
+      isLocalOnly = line: lib.hasInfix "/nix/store" line || lib.hasInfix "pbcopy" line;
+      portable = lib.filter (line: !isLocalOnly line) (lib.splitString "\n" full);
+      remoteOnly = ''
+
+        # Remote-only: no clipboard tool to pipe to, rely on OSC 52 instead.
+        bind-key -T copy-mode-vi 'y' send -X copy-selection-and-cancel
+      '';
+    in
+    # `bind r` must reload the file tssh writes on the remote, not the local path.
+    builtins.replaceStrings [ "${config.xdg.configHome}/tmux/tmux.conf" ] [ "~/.cache/tmux-nima.conf" ]
+      (lib.concatStringsSep "\n" portable + remoteOnly);
 }

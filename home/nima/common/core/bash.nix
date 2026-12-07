@@ -257,6 +257,50 @@
                 fi
             }
 
+            # Connect to a host and attach to a tmux session that uses my tmux config.
+            # Usage: tssh [ssh options] <host>       (plain ssh)
+            #        ttsh [tsh ssh options] <host>   (Teleport: tsh ssh)
+            #
+            # The portable config (tmux.nix -> remote.conf) travels inside the SSH
+            # command as base64, so there is one connection and no scp. On the
+            # remote it is written to ~/.cache/tmux-nima.conf and tmux runs on its
+            # own socket (-L nima): tmux only reads -f when a server starts, so a
+            # shared default server would ignore it, and the host's own tmux setup
+            # stays untouched. Re-running either command re-attaches to the same
+            # session.
+
+            # Prints the command to run on the remote host.
+            function _tmux_remote_command() {
+                local conf="${config.xdg.configHome}/tmux/remote.conf"
+                if [ ! -r "$conf" ]; then
+                    echo "$conf not found" >&2
+                    return 1
+                fi
+                local payload
+                payload=$(base64 < "$conf" | tr -d '\n')
+                echo "mkdir -p ~/.cache && echo $payload | base64 -d > ~/.cache/tmux-nima.conf && exec tmux -L nima -f ~/.cache/tmux-nima.conf new-session -A -s main"
+            }
+
+            function tssh() {
+                if [ $# -eq 0 ]; then
+                    echo "usage: tssh [ssh options] <host>" >&2
+                    return 2
+                fi
+                local cmd
+                cmd=$(_tmux_remote_command) || return
+                ssh -t "$@" "$cmd"
+            }
+
+            function ttsh() {
+                if [ $# -eq 0 ]; then
+                    echo "usage: ttsh [tsh ssh options] <host>" >&2
+                    return 2
+                fi
+                local cmd
+                cmd=$(_tmux_remote_command) || return
+                tsh ssh -t "$@" "$cmd"
+            }
+
             # Proxy management
             function SetProxy(){
                 location=''${2:-"localhost:8080"}
