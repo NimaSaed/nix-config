@@ -102,7 +102,7 @@
             # History Configuration
             # =======================================================================
             export HISTSIZE=10000000
-            export HISTCONTROL=ignoreboth
+            export HISTCONTROL=ignoredups
             export HISTTIMEFORMAT="%d/%m/%y %T "
 
             # Make C-s work with C-r (search command)
@@ -268,6 +268,10 @@
             # shared default server would ignore it, and the host's own tmux setup
             # stays untouched. Re-running either command re-attaches to the same
             # session.
+            #
+            # When the session ends (detach, exit or a dropped connection) the
+            # remote bash history is copied into a per-host file here; search it
+            # with `rhist`.
 
             # Prints the command to run on the remote host.
             function _tmux_remote_command() {
@@ -281,6 +285,33 @@
                 echo "mkdir -p ~/.cache && echo $payload | base64 -d > ~/.cache/tmux-nima.conf && exec tmux -L nima -f ~/.cache/tmux-nima.conf new-session -A -s main"
             }
 
+            # Copies the remote session's bash history (written by the HISTFILE
+            # settings in remote.conf) into a per-host file on this machine.
+            # Usage: _tmux_remote_history_fetch <host> <connect command...>
+            #
+            # The whole remote file is fetched every time and merged by
+            # timestamp+command, so repeated fetches add nothing twice and a
+            # truncated or reinstalled remote never removes entries already here.
+            # Lines before the first timestamp (e.g. a login banner) are ignored.
+            function _tmux_remote_history_fetch() {
+                local host="''${1##*@}"; shift
+                local dir="${config.xdg.dataHome}/remote-history"
+                local file="$dir/$host.history" new
+                mkdir -p "$dir" || return
+                if ! new=$("$@" 'cat ~/.cache/bash_history-nima 2>/dev/null || true'); then
+                    echo "could not fetch bash history from $host" >&2
+                    return 1
+                fi
+                [ -n "$new" ] || return 0
+                touch "$file"
+                printf '%s\n' "$new" | awk '
+                    function flush() { if (rec != "" && !seen[rec]++) printf "%s", rec }
+                    /^#[0-9]+$/ { flush(); rec = $0 "\n"; next }
+                    rec != "" { rec = rec $0 "\n" }
+                    END { flush() }
+                ' "$file" - > "$file.tmp" && mv "$file.tmp" "$file"
+            }
+
             function tssh() {
                 if [ $# -eq 0 ]; then
                     echo "usage: tssh [ssh options] <host>" >&2
@@ -289,6 +320,9 @@
                 local cmd
                 cmd=$(_tmux_remote_command) || return
                 ssh -t "$@" "$cmd"
+                local rc=$?
+                _tmux_remote_history_fetch "''${@: -1}" ssh "$@"
+                return $rc
             }
 
             function ttsh() {
@@ -299,7 +333,40 @@
                 local cmd
                 cmd=$(_tmux_remote_command) || return
                 tsh ssh -t "$@" "$cmd"
+                local rc=$?
+                _tmux_remote_history_fetch "''${@: -1}" tsh ssh "$@"
+                return $rc
             }
+
+            # Search a remote host's fetched history with the same fzf picker as
+            # Ctrl-R, and print the chosen command.
+            # Usage: rhist [host]   (no host: pick one; skipped when there is only one)
+            #
+            # Runs fzf's own Ctrl-R function in a subshell whose history list has
+            # been replaced by the remote file, so nothing leaks into this shell's
+            # history.
+            function rhist() {
+                local dir="${config.xdg.dataHome}/remote-history" host="$1" file
+                if [ -z "$host" ]; then
+                    host=$(command ls "$dir" 2>/dev/null | sed -n 's/\.history$//p' \
+                        | fzf --select-1 --exit-0 --height 40% --prompt 'host> ') || return
+                fi
+                file="$dir/$host.history"
+                if [ ! -r "$file" ]; then
+                    echo "rhist: no history for $host" >&2
+                    return 1
+                fi
+                (history -c; history -r "$file"; unset READLINE_POINT; __fzf_history__)
+            }
+
+            # Tab completion for rhist: the hosts that have a fetched history file.
+            function _rhist_complete() {
+                local dir="${config.xdg.dataHome}/remote-history" hosts
+                [ "$COMP_CWORD" -eq 1 ] || return
+                hosts=$(command ls "$dir" 2>/dev/null | sed -n 's/\.history$//p')
+                COMPREPLY=($(compgen -W "$hosts" -- "$2"))
+            }
+            complete -F _rhist_complete rhist
 
             # Proxy management
             function SetProxy(){

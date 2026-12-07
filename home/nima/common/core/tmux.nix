@@ -194,6 +194,24 @@
 
         # Remote-only: no clipboard tool to pipe to, rely on OSC 52 instead.
         bind-key -T copy-mode-vi 'y' send -X copy-selection-and-cancel
+
+        # Remote-only: bash in these panes keeps its own history file and
+        # appends to it after every command, so tssh/ttsh (bash.nix) can copy
+        # it to the laptop and `rhist` can search it there. The separate file
+        # keeps my commands apart from other logins on a shared account.
+        # HISTTIMEFORMAT/HISTCONTROL/HISTSIZE mirror "History Configuration"
+        # in bash.nix.
+        #
+        # These arrive as environment variables, so the remote's own bashrc
+        # runs after them and can overwrite them: Debian/Ubuntu's default sets
+        # HISTCONTROL=ignoreboth and HISTSIZE=1000. PROMPT_COMMAND runs before
+        # every prompt, i.e. after bashrc, so it re-applies the two that get
+        # overwritten. A bashrc that replaces PROMPT_COMMAND still defeats this.
+        set-environment -g HISTFILE ~/.cache/bash_history-nima
+        set-environment -g HISTTIMEFORMAT '%d/%m/%y %T '
+        set-environment -g HISTCONTROL ignoredups
+        set-environment -g HISTSIZE 10000000
+        set-environment -g PROMPT_COMMAND 'HISTCONTROL=ignoredups; HISTSIZE=10000000; history -a'
       '';
     in
     # `bind r` must reload the file tssh writes on the remote, not the local path.
