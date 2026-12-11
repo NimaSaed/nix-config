@@ -648,6 +648,13 @@ in
           horizontal_padding = 16;
           gap_size = 8;
           separator_height = 0;
+          # Pin to the laptop panel so notifications stay off a shared/external
+          # screen. Without this dunst uses output index 0, which on Wayland is
+          # the most recently connected output (the HDMI screen being shared).
+          # If eDP-1 is absent (lid closed while docked, or a desktop host)
+          # dunst falls back to the only output, or the focused one if several.
+          monitor = "eDP-1";
+          follow = "none";
           origin = "top-right";
           # Float the card well clear of the top-right screen corner.
           offset = "(24,24)";
