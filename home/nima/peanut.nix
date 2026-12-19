@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  inputs,
   ...
 }:
 
@@ -63,6 +64,13 @@ in
   # launchers like fuzzel discover .desktop apps. The start-sway wrapper sources
   # that file, so the sway process — and apps launched from it — get it too.
   targets.genericLinux.enable = true;
+
+  # genericLinux assumes a channel-based install and sets NIX_PATH to
+  # ~/.nix-defexpr/channels, which doesn't exist here (flake-only). A set
+  # NIX_PATH also makes Nix ignore the nix-path from /etc/nix/nix.conf, so
+  # <nixpkgs> stops resolving and `nix-shell -p` fails. Point it at the flake's
+  # nixpkgs instead, matching what the NixOS/darwin hosts get.
+  systemd.user.sessionVariables.NIX_PATH = lib.mkForce "nixpkgs=${inputs.nixpkgs}";
 
   # Activation must probe/reload user units with Ubuntu's own systemctl: the
   # nixpkgs systemctl (260) can't connect to the host's older user daemon
