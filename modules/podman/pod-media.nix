@@ -99,7 +99,6 @@ in
       {
         virtualisation.quadlet =
           let
-            nzbgetSecretsPath = nixosConfig.sops.templates."nzbget-secrets".path;
             nzbgetConfigPath = nixosConfig.sops.templates."nzbget.conf".path;
             nzbgetInitScript = pkgs.writeShellScript "01-deploy-config" ''
               echo "[nix-init] Deploying declarative nzbget.conf..."
@@ -291,8 +290,6 @@ in
                   TZ = "Europe/Amsterdam";
                 };
 
-                environmentFiles = [ nzbgetSecretsPath ];
-
                 volumes = [
                   "${volumes.nzbget.ref}:/config"
                   "${nzbgetConfigPath}:/defaults/nzbget.conf:ro"
@@ -341,12 +338,10 @@ in
           };
       };
 
-    # NZBGet secrets - password for web UI and news server credentials
+    # NZBGet secrets - news server credentials. No web UI login, Authelia gates it.
     sops.secrets =
       lib.genAttrs
         [
-          "nzbget/username"
-          "nzbget/password"
           "nzbget/server_host"
           "nzbget/server_username"
           "nzbget/server_password"
@@ -355,16 +350,6 @@ in
           owner = "poddy";
           group = "poddy";
         });
-
-    sops.templates."nzbget-secrets" = {
-      content = ''
-        NZBGET_USER=${config.sops.placeholder."nzbget/username"}
-        NZBGET_PASS=${config.sops.placeholder."nzbget/password"}
-      '';
-      owner = "poddy";
-      group = "poddy";
-      mode = "0400";
-    };
 
     sops.templates."nzbget.conf" = {
       content = cfg.nzbget.configContent;

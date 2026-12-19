@@ -257,13 +257,18 @@ in
         ### SECURITY
         ControlIP=${cfg.controlIp}
         ControlPort=${toString cfg.controlPort}
-        ControlUsername=${config.sops.placeholder."nzbget/username"}
-        ControlPassword=${config.sops.placeholder."nzbget/password"}
+        # No NZBGet login: Authelia (Traefik middleware) is the gate. An empty
+        # password already disables auth; the empty username and FormAuth=no
+        # only stop the health check warning about it. Do not pass NZBGET_USER
+        # to the container, the image turns it into -o ControlUsername=...
+        # which overrides this file.
+        ControlUsername=
+        ControlPassword=
         RestrictedUsername=
         RestrictedPassword=
         AddUsername=
         AddPassword=
-        FormAuth=yes
+        FormAuth=no
         SecureControl=no
         SecurePort=6791
         SecureCert=
