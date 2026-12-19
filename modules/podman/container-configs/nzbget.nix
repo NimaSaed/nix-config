@@ -409,8 +409,10 @@ in
 
           ##############################################################################
           ### NESTEDUNPACK
-          NestedUnpack.Cleanup=${yesNo cfg.nestedUnpack.cleanup}
-          NestedUnpack.MaxPasses=${toString cfg.nestedUnpack.maxPasses}
+          # Extension options use "Name:Option". A dot is an "Invalid option"
+          # config error, and NZBGet starts with everything paused on those.
+          NestedUnpack:Cleanup=${yesNo cfg.nestedUnpack.cleanup}
+          NestedUnpack:MaxPasses=${toString cfg.nestedUnpack.maxPasses}
         ''}'';
       description = "NZBGet config content with sops placeholders for secrets";
     };
