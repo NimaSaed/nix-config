@@ -1,18 +1,45 @@
-{ ... }:
+{ pkgs, ... }:
 
+let
+  # Spotlight is already running, so `open -a Spotlight` doesn't show the
+  # search panel. Send Cmd-Space with explicit flags so Option isn't included.
+  spotlight = pkgs.writeText "spotlight.js" ''
+    ObjC.import('CoreGraphics');
+    for (const down of [true, false]) {
+      const space = $.CGEventCreateKeyboardEvent(null, 49, down);
+      $.CGEventSetFlags(space, $.kCGEventFlagMaskCommand);
+      $.CGEventPost($.kCGSessionEventTap, space);
+    }
+  '';
+
+  # Request an actual lock, not display sleep. This is the private macOS API
+  # used by Hammerspoon; report a missing symbol if a macOS update removes it.
+  lockScreen = pkgs.writeText "lock-screen.js" ''
+    try {
+      $.NSBundle.bundleWithPath('/System/Library/PrivateFrameworks/login.framework').load;
+      ObjC.bindFunction('SACLockScreenImmediate', ['void', []]);
+      $.SACLockScreenImmediate();
+    } catch (error) {
+      const app = Application.currentApplication();
+      app.includeStandardAdditions = true;
+      app.displayAlert('Could not lock the screen. Press Control-Command-Q.', { message: String(error) });
+    }
+  '';
+in
 {
   home.file.".aerospace.toml".text = ''
     # Managed by home-manager — do not edit directly
     # Source: home/nima/common/optional/aerospace.nix
 
     after-login-command = []
-    after-startup-command = []
+    after-startup-command = ['workspace 1']
 
     start-at-login = true
 
-    # Normalizations
-    enable-normalization-flatten-containers = true
-    enable-normalization-opposite-orientation-for-nested-containers = true
+    # Keep explicit Sway-style splits, even with one child or nested splits
+    # in the same direction. Flattening would undo `split` immediately.
+    enable-normalization-flatten-containers = false
+    enable-normalization-opposite-orientation-for-nested-containers = false
 
     accordion-padding = 30
     default-root-container-layout = 'tiles'
@@ -31,33 +58,75 @@
     outer.right      = 10
 
     [mode.main.binding]
-    # Sequential app mode avoids holding two home-row modifiers while tapping a
-    # third dual-role key.
-    alt-space = 'mode apps'
+    # Option stands in for Sway's Super, leaving Command for macOS apps.
+    alt-enter = 'exec-and-forget open -n -b org.alacritty'
+    alt-shift-q = 'close'
+    alt-shift-c = 'reload-config'
 
-    # Layout
-    alt-t = 'layout tiles horizontal vertical'
-    alt-a = 'layout v_accordion'
+    alt-d = 'exec-and-forget /usr/bin/osascript -l JavaScript ${spotlight}'
+    alt-backspace = 'exec-and-forget /usr/bin/osascript -l JavaScript ${lockScreen}'
 
-    # Focus
-    alt-h = 'focus left'
-    alt-j = 'focus down'
-    alt-k = 'focus up'
-    alt-l = 'focus right'
+    # Region / full screen to clipboard, not files.
+    alt-shift-s = 'exec-and-forget /usr/sbin/screencapture -ic'
+    alt-shift-p = 'exec-and-forget /usr/sbin/screencapture -c'
+
+    # Vertical / horizontal accordion approximate stacking / tabbed.
+    alt-b = 'split horizontal'
+    alt-v = 'split vertical'
+    alt-e = 'layout tiles horizontal vertical'
+    alt-s = 'layout v_accordion'
+    alt-w = 'layout h_accordion'
     alt-f = 'fullscreen --no-outer-gaps'
+    alt-shift-space = 'layout floating tiling'
 
-    # Move
-    alt-shift-h = 'move left'
-    alt-shift-j = 'move down'
-    alt-shift-k = 'move up'
-    alt-shift-l = 'move right'
+    # Allow focus and movement across monitor edges, as in Sway.
+    alt-h     = 'focus --boundaries all-monitors-outer-frame left'
+    alt-j     = 'focus --boundaries all-monitors-outer-frame down'
+    alt-k     = 'focus --boundaries all-monitors-outer-frame up'
+    alt-l     = 'focus --boundaries all-monitors-outer-frame right'
+    alt-left  = 'focus --boundaries all-monitors-outer-frame left'
+    alt-down  = 'focus --boundaries all-monitors-outer-frame down'
+    alt-up    = 'focus --boundaries all-monitors-outer-frame up'
+    alt-right = 'focus --boundaries all-monitors-outer-frame right'
 
-    # Resize
-    alt-s = 'resize smart -50'
-    alt-w = 'resize smart +50'
+    alt-shift-h     = 'move --boundaries all-monitors-outer-frame left'
+    alt-shift-j     = 'move --boundaries all-monitors-outer-frame down'
+    alt-shift-k     = 'move --boundaries all-monitors-outer-frame up'
+    alt-shift-l     = 'move --boundaries all-monitors-outer-frame right'
+    alt-shift-left  = 'move --boundaries all-monitors-outer-frame left'
+    alt-shift-down  = 'move --boundaries all-monitors-outer-frame down'
+    alt-shift-up    = 'move --boundaries all-monitors-outer-frame up'
+    alt-shift-right = 'move --boundaries all-monitors-outer-frame right'
 
-    # Workspaces
-    # Hold left Alt (D), then use the opposite-hand top and bottom rows.
+    # Like sway.nix, handle both side-by-side and vertically stacked screens.
+    alt-comma  = ['move-workspace-to-monitor left', 'move-workspace-to-monitor up']
+    alt-period = ['move-workspace-to-monitor right', 'move-workspace-to-monitor down']
+
+    # Number row: switch, or send a window without following it.
+    alt-1 = 'workspace 1'
+    alt-2 = 'workspace 2'
+    alt-3 = 'workspace 3'
+    alt-4 = 'workspace 4'
+    alt-5 = 'workspace 5'
+    alt-6 = 'workspace 6'
+    alt-7 = 'workspace 7'
+    alt-8 = 'workspace 8'
+    alt-9 = 'workspace 9'
+    alt-0 = 'workspace 10'
+
+    alt-shift-1 = 'move-node-to-workspace 1'
+    alt-shift-2 = 'move-node-to-workspace 2'
+    alt-shift-3 = 'move-node-to-workspace 3'
+    alt-shift-4 = 'move-node-to-workspace 4'
+    alt-shift-5 = 'move-node-to-workspace 5'
+    alt-shift-6 = 'move-node-to-workspace 6'
+    alt-shift-7 = 'move-node-to-workspace 7'
+    alt-shift-8 = 'move-node-to-workspace 8'
+    alt-shift-9 = 'move-node-to-workspace 9'
+    alt-shift-0 = 'move-node-to-workspace 10'
+
+    # Keep the Voyager's right-hand shortcuts and move-and-follow behavior.
+    # Shift+P is now the full screenshot; use Shift+5 to send to workspace 5.
     alt-y = 'workspace 1'
     alt-u = 'workspace 2'
     alt-i = 'workspace 3'
@@ -66,21 +135,32 @@
     alt-n = 'workspace 6'
     alt-m = 'workspace 7'
 
-    # Move node to workspace
     alt-shift-y = ['move-node-to-workspace 1', 'workspace 1']
     alt-shift-u = ['move-node-to-workspace 2', 'workspace 2']
     alt-shift-i = ['move-node-to-workspace 3', 'workspace 3']
     alt-shift-o = ['move-node-to-workspace 4', 'workspace 4']
-    alt-shift-p = ['move-node-to-workspace 5', 'workspace 5']
     alt-shift-n = ['move-node-to-workspace 6', 'workspace 6']
     alt-shift-m = ['move-node-to-workspace 7', 'workspace 7']
 
-    # Service mode
-    alt-shift-s = 'mode service'
+    alt-space = 'mode apps'
+    alt-shift-semicolon = 'mode service'
+    alt-r = 'mode resize'
+
+    [mode.resize.binding]
+    h     = 'resize width -10'
+    j     = 'resize height +10'
+    k     = 'resize height -10'
+    l     = 'resize width +10'
+    left  = 'resize width -10'
+    down  = 'resize height +10'
+    up    = 'resize height -10'
+    right = 'resize width +10'
+    enter = 'mode main'
+    esc   = 'mode main'
 
     [mode.apps.binding]
     esc = 'mode main'
-    t = ['exec-and-forget open /Applications/Alacritty.app', 'mode main']
+    t = ['exec-and-forget open -b org.alacritty', 'mode main']
     b = ['exec-and-forget open /Applications/Safari.app', 'mode main']
     s = ['exec-and-forget open /Applications/Slack.app', 'mode main']
     m = ['exec-and-forget open /Applications/Microsoft\ Teams.app', 'mode main']
@@ -132,7 +212,11 @@
     if.app-id = 'com.microsoft.teams2'
     run = 'move-node-to-workspace 3'
 
-    # Mail & Calendar → workspace 4
+    # Zoom (as on Sway), Mail & Calendar → workspace 4
+    [[on-window-detected]]
+    if.app-id = 'us.zoom.xos'
+    run = 'move-node-to-workspace 4'
+
     [[on-window-detected]]
     if.app-id = 'com.apple.mail'
     run = 'move-node-to-workspace 4'
