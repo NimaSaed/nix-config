@@ -16,6 +16,7 @@
     ./common/optional/bitwarden.nix
     ./common/optional/bitwarden-ssh-agent.nix
     ./common/optional/firefox.nix
+    ./common/optional/pi.nix
   ];
 
   # ===========================================================================
