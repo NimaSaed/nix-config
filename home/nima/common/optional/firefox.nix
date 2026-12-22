@@ -195,6 +195,8 @@ in
         # --- Security ----------------------------------------------------
         "dom.security.https_only_mode" = true; # HTTPS-only mode
         "network.trr.mode" = 2; # DNS-over-HTTPS (opportunistic)
+        # Use system DNS for split DNS at home and over UniFi Teleport.
+        "network.trr.excluded-domains" = "nmsd.xyz";
         "browser.contentblocking.category" = "strict"; # strict tracking protection
 
         # --- UX ----------------------------------------------------------
