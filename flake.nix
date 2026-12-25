@@ -209,6 +209,13 @@
       };
 
       # -------------------------------------------------------------------------
+      # Checks - Tests, run with `nix flake check`
+      # -------------------------------------------------------------------------
+      checks = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-darwin" ] (system: {
+        devvm = nixpkgs.legacyPackages.${system}.callPackage ./pkgs/devvm/test.nix { };
+      });
+
+      # -------------------------------------------------------------------------
       # Overlays - Package modifications and custom packages
       # -------------------------------------------------------------------------
       overlays.default = import ./overlays/default.nix;
