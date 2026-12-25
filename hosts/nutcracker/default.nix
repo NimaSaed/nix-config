@@ -11,6 +11,7 @@
     ./hardware-configuration.nix
     ./data-mount.nix
     ../common/core
+    ../common/optional/openssh.nix
     ../common/users/nima
   ];
 
@@ -65,15 +66,6 @@
     LC_PAPER = "nl_NL.UTF-8";
     LC_TELEPHONE = "nl_NL.UTF-8";
     LC_TIME = "nl_NL.UTF-8";
-  };
-
-  # ============================================================================
-  # Services
-  # ============================================================================
-
-  # Enable the OpenSSH daemon
-  services.openssh = {
-    enable = true;
   };
 
   # ============================================================================

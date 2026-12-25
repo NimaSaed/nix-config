@@ -11,20 +11,9 @@
 {
   # nixos-generators automatically imports the appropriate base configuration
   # based on the format parameter (install-iso, sd-aarch64-installer, etc.)
-  imports = [ ];
+  imports = [ ../hosts/common/optional/openssh.nix ];
 
-  # =========================================================================
-  # SSH Configuration - Enable remote access
-  # =========================================================================
-  services.openssh = {
-    enable = true;
-    settings = {
-      PermitRootLogin = "yes";
-      PasswordAuthentication = true; # Allow password as fallback
-    };
-  };
-
-  # Add SSH public key for root user
+  # Add SSH public key for root user (the only way in over SSH)
   users.users.root = {
     # Set a hashed password for emergency console access
     # Generate with: nix-shell -p mkpasswd --run 'mkpasswd -m yescrypt "yourpassword"'

@@ -10,6 +10,7 @@
     ./disko.nix
     ./hardware-configuration.nix
     ../common/core
+    ../common/optional/openssh.nix
     ../common/users/nima
   ];
 
@@ -38,12 +39,6 @@
     LC_PAPER = "nl_NL.UTF-8";
     LC_TELEPHONE = "nl_NL.UTF-8";
     LC_TIME = "nl_NL.UTF-8";
-  };
-
-  # Enable the OpenSSH daemon.
-  services.openssh = {
-    enable = true;
-    settings.PermitRootLogin = "prohibit-password"; # Allow key-based root login
   };
 
   # Allow root SSH access with public key
