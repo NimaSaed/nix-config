@@ -10,6 +10,7 @@
     ./hardware-configuration.nix
     ./disko.nix
     ./coturn.nix
+    ../common/optional/openssh.nix
   ];
 
   networking.hostName = "walnut";
@@ -108,11 +109,6 @@
   # ============================================================================
   # SSH
   # ============================================================================
-
-  services.openssh = {
-    enable = true;
-    settings.PasswordAuthentication = false;
-  };
 
   users.users.root.openssh.authorizedKeys.keys =
     lib.splitString "\n" (builtins.readFile ../../home/nima/ssh.pub)

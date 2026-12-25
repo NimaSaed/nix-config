@@ -11,6 +11,7 @@
     ./hardware-configuration.nix
     ../common/core
     ../common/users/nima
+    ../common/optional/openssh.nix
     ../common/optional/wifi.nix
   ];
 
@@ -225,10 +226,6 @@
   # ============================================================================
   # Services
   # ============================================================================
-
-  services.openssh = {
-    enable = true;
-  };
 
   services.udev.extraRules = ''
     KERNEL=="hidraw*", ATTRS{idVendor}=="2341", ATTRS{idProduct}=="8036", GROUP="input", MODE="0660"
