@@ -1,5 +1,9 @@
 # Using the 1Password SSH Agent with the Nix Remote Builder
 
+> **Outdated:** I no longer use 1Password. To build on another machine without
+> involving root, use `nix build --eval-store auto --store ssh-ng://USER@HOST`,
+> as `devvm image --build-host` does (see [devvm](../hosts/devvm/README.md)).
+
 My Mac is Apple Silicon (aarch64). Most of my NixOS machines are x86_64. To avoid building
 Linux closures through slow emulation, I use chestnut (an x86_64 server) as a remote Nix
 builder by passing `--option builders` to nixos-anywhere during installation.
