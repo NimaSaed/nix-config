@@ -11,6 +11,10 @@
     vimAlias = true;
     viAlias = true;
 
+    # No plugins use the Ruby or Python remote-plugin providers
+    withRuby = false;
+    withPython3 = false;
+
     # Node.js runtime needed by markdown-preview.nvim's preview server
     extraPackages = with pkgs; [ nodejs ];
 
