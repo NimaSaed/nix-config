@@ -70,7 +70,7 @@ git fetch && git reset --hard origin/my-branch
 | Path | Contents |
 |---|---|
 | `hosts/devvm/default.nix` | Shared system config |
-| `hosts/devvm/proxmox.nix` | Disk image, guest agent, cloud-init |
+| `hosts/devvm/proxmox.nix` | Disk image, guest agent, network, cloud-init |
 | `hosts/devvm/personal.nix` | Personal variant |
 | `home/nima/devvm/` | Home config |
 | `pkgs/devvm/` | The `devvm` command, its settings and tests |
@@ -123,7 +123,42 @@ git fetch && git reset --hard origin/my-branch
    bw login --sso 00000000-01DC-01DC-01DC-000000000000   # Vaultwarden's fixed identifier
    ```
 
-7. Run `devvm list`, which should print only a header, then build the image.
+7. Enable the Proxmox firewall, see "Network isolation".
+
+8. Run `devvm list`, which should print only a header, then build the image.
+
+## Network isolation
+
+VMs can reach the internet but not the home network. `devvm up` sets these
+firewall rules on each VM before starting it:
+
+| Direction | Rule |
+|---|---|
+| In | Allow SSH from private addresses, drop the rest |
+| Out | Reject private, link-local and multicast addresses, and all IPv6 |
+| Out | Allow the rest |
+
+Proxmox enforces them outside the VM, so root in the VM cannot remove them. VMs
+use public DNS (1.1.1.1 and 8.8.8.8), set in `proxmox.nix`.
+
+The rules only work when the firewall is also enabled for the datacenter. In the
+Proxmox web shell:
+
+```bash
+grep -l '^enable: 1' /etc/pve/firewall/*.fw   # firewalls this will activate
+pvesh set /cluster/firewall/options --policy_in ACCEPT --enable 1
+pve-firewall status                           # enabled/running
+```
+
+`--policy_in ACCEPT` keeps Proxmox itself reachable as before. The default,
+`DROP`, blocks most connections to it. Other VMs are not affected, unless their
+own firewall is already enabled: the first command lists those.
+
+Before sending credentials, `devvm up` checks from inside the VM that Proxmox is
+unreachable, and stops if it is not.
+
+Services you expose to the internet stay reachable through your public IP
+address if your router supports that, as they are for anyone else.
 
 ## Building the image
 
@@ -174,5 +209,4 @@ agent.
   you to approve the SSH key.
 - If `devvm up` fails halfway, remove the VM with `devvm down NAME --force`.
 - Pi can read the tokens in its VM: keep `GH_TOKEN` narrow and short-lived.
-- VMs join `vmbr0`, which needs DHCP. They are not isolated from that network
-  unless you add a VLAN or Proxmox firewall rules.
+- VMs join `vmbr0`, which needs DHCP.

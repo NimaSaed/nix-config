@@ -171,6 +171,74 @@ check_created_here() {
     die "no VM '$1' was created from this machine. Use the machine that created it, or the Proxmox UI"
 }
 
+# Print the address and port of the Proxmox API, for check_isolation.
+# Seen from here: its name may not resolve in the VM, which uses public DNS.
+pve_address() {
+  local address
+  address=$(curl -4 --silent --show-error --cacert "$DEVVM_PVE_CA" --connect-timeout 10 \
+    --max-time 60 --output /dev/null --write-out '%{remote_ip} %{remote_port}' "$DEVVM_PVE_URL")
+  # With any other address, "the VM cannot reach it" would prove nothing.
+  [[ $address =~ ^(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.[0-9.]+\ [0-9]+$ ]] ||
+    die "Proxmox must be reached at its home network address, not '$address'"
+  printf '%s\n' "$address"
+}
+
+# Limit the VM to the internet: only SSH from the home network gets in, and
+# nothing gets out to private addresses. Enforced by Proxmox, because pi is root
+# in the VM. Has no effect until the firewall is enabled for the datacenter too,
+# see check_isolation.
+isolate_vm() {
+  local path="/nodes/$DEVVM_PVE_NODE/qemu/$1/firewall"
+  local private=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+  # Also "this network", carrier NAT (Tailscale), link-local, and multicast up to
+  # broadcast.
+  local not_internet=$private,0.0.0.0/8,100.64.0.0/10,169.254.0.0/16,224.0.0.0/3
+  # Proxmox adds each new rule at the top, so the last one here is checked first.
+  # The policy rejects what no rule allows: all IPv6, as devices at home can have
+  # public IPv6 addresses.
+  api POST "$path/rules" --data-urlencode type=out --data-urlencode action=ACCEPT \
+    --data-urlencode enable=1 --data-urlencode dest=0.0.0.0/0
+  api POST "$path/rules" --data-urlencode type=out --data-urlencode action=REJECT \
+    --data-urlencode enable=1 --data-urlencode "dest=$not_internet"
+  api POST "$path/rules" --data-urlencode type=in --data-urlencode action=ACCEPT \
+    --data-urlencode enable=1 --data-urlencode "source=$private" \
+    --data-urlencode proto=tcp --data-urlencode dport=22
+  api PUT "$path/options" --data-urlencode enable=1 --data-urlencode dhcp=1 \
+    --data-urlencode policy_in=DROP --data-urlencode policy_out=REJECT
+}
+
+# check_isolation NAME ADDRESS PORT: stop unless the VM can reach the internet
+# but not Proxmox. Proxmox accepts firewall rules without applying them when its
+# firewall is off, so only a real connection shows that they work.
+check_isolation() {
+  local name=$1 result
+  info "Checking that $name can reach the internet but not the home network"
+  # shellcheck disable=SC2029 # the arguments are meant to expand here
+  result=$(ssh "$name.devvm" "bash -s -- $2 $3" <<'EOF'
+can_reach() {
+  timeout 3 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$1" "$2" </dev/null 2>/dev/null
+}
+# Retry: Proxmox can take 10 seconds to apply new rules.
+for _ in {1..15}; do
+  internet=blocked home=blocked
+  if can_reach 1.1.1.1 443; then internet=open; fi
+  if can_reach "$1" "$2"; then home=open; fi
+  [ "$internet $home" != "open blocked" ] || break
+  sleep 2
+done
+echo "$internet $home"
+EOF
+  )
+  case "$result" in
+    "open blocked") ;;
+    *" open") die "'$name' can reach the home network, so not sending credentials.
+Is the Proxmox firewall enabled for the datacenter? See hosts/devvm/README.md.
+Remove the VM with: devvm down $name --force" ;;
+    *) die "'$name' cannot reach the internet, so not sending credentials.
+Remove the VM with: devvm down $name --force" ;;
+  esac
+}
+
 wait_for_ip() {
   local id=$1 ip response=""
   for _ in {1..90}; do
@@ -310,13 +378,14 @@ cmd_up() {
   # Everything that can fail cheaply goes before creating the VM.
   vault_unlock
   load_pve_token
-  local environment template id code
+  local environment template id code address
   environment=$(vm_environment "$variant")
   unset BW_SESSION
   id=$(vm_ids "$name")
   [[ -z $id ]] || die "VM '$name' already exists. Attach with: devvm ssh $name"
   template=$(template_ids "$variant" | head -n 1)
   [[ -n $template ]] || die "no template for '$variant'. Create it with: devvm image $variant"
+  address=$(pve_address)
 
   id=$(api GET /cluster/nextid)
   info "Creating VM $id ($name) from template $template"
@@ -337,6 +406,7 @@ cmd_up() {
     --data-urlencode "cores=$cores" --data-urlencode "memory=$memory"
   api_task PUT "/nodes/$DEVVM_PVE_NODE/qemu/$id/resize" \
     --data-urlencode disk=scsi0 --data-urlencode "size=${disk}G"
+  isolate_vm "$id"
   api_task POST "/nodes/$DEVVM_PVE_NODE/qemu/$id/status/start"
 
   local ip key host="$name.devvm"
@@ -345,6 +415,8 @@ cmd_up() {
   key=$(wait_for_host_key "$id")
   write_ssh_config "$name" "$ip" "$key"
   connect "$name" 30
+  # shellcheck disable=SC2086 # address and port
+  check_isolation "$name" $address
 
   info "Sending credentials"
   ssh "$host" 'umask 077; cat >/run/devvm/env' <<<"$environment"
@@ -567,7 +639,6 @@ cmd_image() {
     --data-urlencode "scsi0=$DEVVM_PVE_STORAGE:0,import-from=$DEVVM_PVE_IMAGE_STORAGE:import/$file,discard=on,iothread=1,ssd=1" \
     --data-urlencode boot=order=scsi0 \
     --data-urlencode "ide2=$DEVVM_PVE_STORAGE:cloudinit" \
-    --data-urlencode ipconfig0=ip=dhcp \
     --data-urlencode "net0=virtio,bridge=$DEVVM_PVE_BRIDGE,firewall=1" \
     --data-urlencode serial0=socket \
     --data-urlencode agent=1
