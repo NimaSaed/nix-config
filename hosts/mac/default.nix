@@ -15,27 +15,12 @@
   # Nix Configuration
   # ===========================================================================
   nix.settings = {
-    experimental-features = "nix-command flakes";
     # Allow this user to override restricted Nix settings at runtime (e.g. --option builders)
     trusted-users = [
       "root"
       "nima"
     ];
   };
-
-  # Automatic garbage collection - weekly cleanup
-  nix.gc = {
-    automatic = true;
-    interval = {
-      Weekday = 0;
-      Hour = 2;
-      Minute = 0;
-    }; # Sunday at 2 AM
-    options = "--delete-older-than 30d";
-  };
-
-  # Automatic store optimization
-  nix.optimise.automatic = true;
 
   # Linux builder - aarch64-linux VM using Apple's Virtualization framework.
   # Enables building NixOS configs and VMs directly on Apple Silicon.
