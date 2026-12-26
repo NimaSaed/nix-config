@@ -72,7 +72,14 @@ Sign them on your own machine after reviewing:
 
    The `protect-main` ruleset rejects a fast-forward, so `--no-ff` is required.
 
-6. `devvm down repo`
+6. Delete the branch, on GitHub and locally:
+
+   ```bash
+   git push origin --delete my-branch
+   git branch -d my-branch
+   ```
+
+7. `devvm down repo`
 
 Merging locally keeps every commit on `main` signed by your key only. Anything
 GitHub commits for you is signed with its own key: the merge button, **Update
