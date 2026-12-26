@@ -60,15 +60,17 @@ Sign them on your own machine after reviewing:
    gh pr create --fill
    ```
 
-5. Fast-forward `main` to the branch and push. GitHub then marks the pull
-   request as merged:
+5. Merge the branch into `main` with a merge commit and push. GitHub then marks
+   the pull request as merged:
 
    ```bash
    git switch main
    git pull --ff-only
-   git merge --ff-only my-branch
+   git merge --no-ff --no-edit my-branch
    git push origin main
    ```
+
+   The `protect-main` ruleset rejects a fast-forward, so `--no-ff` is required.
 
 6. `devvm down repo`
 
