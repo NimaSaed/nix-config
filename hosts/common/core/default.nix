@@ -1,9 +1,6 @@
 { pkgs, ... }:
 {
-  # Nix configuration
-  nix.settings = {
-    experimental-features = "nix-command flakes";
-  };
+  imports = [ ./nix.nix ];
 
   # System-level packages
   # Keep this minimal - most packages should be in home-manager (home/nima/common/core/packages.nix)

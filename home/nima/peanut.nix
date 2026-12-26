@@ -65,6 +65,15 @@ in
   # that file, so the sway process — and apps launched from it — get it too.
   targets.genericLinux.enable = true;
 
+  # Same policy as hosts/common/core/nix.nix, which only reaches NixOS and
+  # nix-darwin hosts. Runs as this user, so it cleans the home-manager
+  # generations but not the root-owned system-manager ones.
+  nix.gc = {
+    automatic = true;
+    dates = "Sun 03:15";
+    options = "--delete-older-than 14d";
+  };
+
   # genericLinux assumes a channel-based install and sets NIX_PATH to
   # ~/.nix-defexpr/channels, which doesn't exist here (flake-only). A set
   # NIX_PATH also makes Nix ignore the nix-path from /etc/nix/nix.conf, so

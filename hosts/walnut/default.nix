@@ -10,6 +10,7 @@
     ./hardware-configuration.nix
     ./disko.nix
     ./coturn.nix
+    ../common/core
     ../common/optional/openssh.nix
   ];
 
@@ -83,12 +84,6 @@
       51820 # WireGuard
     ];
   };
-
-  # ============================================================================
-  # Nix settings
-  # ============================================================================
-
-  nix.settings.experimental-features = "nix-command flakes";
 
   # ============================================================================
   # Secrets - sops-nix

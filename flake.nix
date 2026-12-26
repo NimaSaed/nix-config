@@ -251,22 +251,6 @@
       # NixOS Configurations - Linux systems
       # =========================================================================
       nixosConfigurations = {
-
-        # VM - Testing environment for NixOS
-        # Build: nixos-rebuild build --flake .#vm
-        # Switch: nixos-rebuild switch --flake .#vm
-        vm = nixpkgs.lib.nixosSystem {
-          system = "x86_64-linux";
-          modules = [
-            sharedOverlayModule
-            ./hosts/vm
-            inputs.disko.nixosModules.disko
-            home-manager.nixosModules.home-manager
-            ./hosts/common/home-manager.nix
-            { home-manager.users.nima = import ./home/nima/vm.nix; }
-          ];
-          specialArgs = { inherit inputs outputs; };
-        };
         chestnut = nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
           modules = chestnutModules;
