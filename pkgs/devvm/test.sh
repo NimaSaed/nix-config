@@ -10,7 +10,7 @@ T=$(mktemp -d)
 trap 'chmod -R u+rwX "$T"; rm -rf "$T"' EXIT
 export T HOME="$T/home" GIT_CONFIG_GLOBAL="$T/gitconfig" GIT_CONFIG_NOSYSTEM=1
 unset XDG_STATE_HOME XDG_DATA_HOME
-mkdir -p "$T/bin" "$HOME"
+mkdir -p "$T/bin" "$T/probe" "$HOME"
 git config --file "$T/gitconfig" user.name test
 git config --file "$T/gitconfig" user.email test@example.com
 git config --file "$T/gitconfig" init.defaultBranch main
@@ -35,6 +35,7 @@ EOF
 
 # Answers from $T/vms.json and logs every change as "METHOD PATH DATA...".
 fake curl <<'EOF'
+[[ "$*" != *remote_ip* ]] || { echo "${PVE_ADDRESS:-10.0.0.2 8006}"; exit; }
 data="" prev="" method=""
 for arg; do
   [[ $prev != -X ]] || method=$arg
@@ -50,6 +51,9 @@ case "$method $path" in
     [[ -z ${UNREACHABLE:-} ]] || exit 7
     grep -o 'Created by devvm.*' <<<"$data" >"$T/description"
     echo '{"data":"UPID:task"}' ;;
+  *"/firewall/"*)
+    [[ -z ${FIREWALL_DENIED:-} ]] || { echo '{"message":"no permission"}'; exit 22; }
+    echo '{"data":null}' ;;
   "GET "*"/config") jq -Rs '{data: {name: "x", description: .}}' "$T/description" ;;
   *"/tasks/"*)
     [[ -z ${OFFLINE:-} ]] || exit 28
@@ -73,6 +77,7 @@ case "$*" in
     [[ -z ${SSH_REFUSED:-} ]] || { echo "Permission denied (publickey)." >&2; exit 255; } ;;
   *"mkdir -p ~/.pi/agent/sessions") mkdir -p "$T/vm/.pi/agent/sessions" ;;
   *"bash -s") HOME="$T/vm" PATH="$T/vmbin:$PATH" bash -s ;;
+  *"bash -s -- "*) PATH="$T/probe:$PATH" bash -c "${@: -1}" ;;
   *"/run/devvm/env"*) cat >"$T/env" ;;
   *"bash -l -s"*) cat >/dev/null ;;
   *"set -- /nix/store/abc-image/"*) cat >"$T/upload_header"; echo '{"data":"UPID:upload"}' ;;
@@ -92,6 +97,19 @@ fake sudo <<'EOF'
 exec "$@"
 EOF
 fake sleep </dev/null
+# In the VM: stands in for connecting to an address. The home network becomes
+# unreachable after $RULES_DELAY tries, or never does with NOT_ISOLATED.
+fake timeout <<'EOF'
+address=${*: -2}
+echo "$address" >>"$T/probes"
+case "$address" in
+  "1.1.1.1 443") [[ -z ${NO_INTERNET:-} ]] ;;
+  "10.0.0.2 8006")
+    [[ -n ${NOT_ISOLATED:-} ]] || (($(grep -c "^10" "$T/probes") <= ${RULES_DELAY:-0})) ;;
+  *) echo "unexpected address: $address" >&2; exit 0 ;;
+esac
+EOF
+mv "$T/bin/timeout" "$T/probe/"
 fake nix <<'EOF'
 echo /nix/store/abc-image
 EOF
@@ -109,7 +127,7 @@ bad() {
 devvm() {
   : >"$T/log"
   : >"$T/ssh_log"
-  rm -f "$T/dropped"
+  rm -f "$T/dropped" "$T/probes" "$T/env"
   PATH="$T/bin:$PATH" "$BASH" "$T/devvm" "$@" >"$T/out" 2>&1 </dev/null
 }
 
@@ -304,6 +322,37 @@ if devvm up me/.dotfiles && grep -q "me/.dotfiles dotfiles " "$T/ssh_log"; then
 else
   bad "up: hidden repo gets a visible folder"
 fi
+
+# In the order Proxmox checks them: it puts each new rule at the top.
+if devvm up me/isolated && diff - <(grep -o "/150/.*" "$T/log" | sed '/firewall\/rules/!d' | tac) >>"$T/out" <<'EOF' &&
+/150/firewall/rules type=in action=ACCEPT enable=1 source=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16 proto=tcp dport=22
+/150/firewall/rules type=out action=REJECT enable=1 dest=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,0.0.0.0/8,100.64.0.0/10,169.254.0.0/16,224.0.0.0/3
+/150/firewall/rules type=out action=ACCEPT enable=1 dest=0.0.0.0/0
+EOF
+  grep -A1 "^PUT .*/150/firewall/options enable=1 dhcp=1 policy_in=DROP policy_out=REJECT$" "$T/log" |
+    grep -q "/150/status/start"; then
+  ok "up: sets the firewall before starting the VM"
+else
+  bad "up: sets the firewall before starting the VM"
+fi
+if RULES_DELAY=5 devvm up me/slow && [[ -s $T/env ]]; then
+  ok "up: waits until Proxmox applies the firewall"
+else
+  bad "up: waits until Proxmox applies the firewall"
+fi
+
+# no_credentials DESCRIPTION EXPECTED_OUTPUT: `up` must fail before sending any.
+no_credentials() {
+  if devvm up me/exposed || [[ -e $T/env ]] || ! grep -q "$2" "$T/out"; then bad "$1"; else ok "$1"; fi
+}
+NOT_ISOLATED=1 no_credentials "up: no credentials when the home network is reachable" "can reach the home network"
+NO_INTERNET=1 no_credentials "up: no credentials without internet" "cannot reach the internet"
+FIREWALL_DENIED=1 no_credentials "up: stops when the firewall cannot be set" "no permission"
+! grep -q "status/start" "$T/log" || bad "up: does not start a VM without firewall"
+for address in "127.0.0.1 8006" "203.0.113.5 8006" ""; do
+  PVE_ADDRESS=${address:-none} no_credentials "up: refuses Proxmox address '$address'" "home network address"
+  [[ ! -s $T/log ]] || bad "up: creates nothing with Proxmox address '$address'"
+done
 if NO_AGENT=1 devvm up me/broken || ! grep -q "guest agent is not running" "$T/out" ||
   [[ $(<"$HOME/.local/state/devvm/broken/vmid") != 150 ]]; then
   bad "up: failed boot shows the error and keeps the ID"

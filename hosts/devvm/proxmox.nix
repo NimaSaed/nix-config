@@ -22,12 +22,12 @@
     "console=ttyS0"
   ];
 
-  # Proxmox passes the VM name and network settings through a cloud-init drive.
-  # Only the hostname and network come from there; users and keys are in Nix.
+  # Proxmox passes the VM name through a cloud-init drive. Only the hostname comes
+  # from there; the network, users and keys are in Nix.
   services.cloud-init = {
     enable = true;
-    network.enable = true;
     settings = {
+      network.config = "disabled";
       # Skip probing for cloud providers' metadata services.
       datasource_list = [
         "NoCloud"
@@ -45,6 +45,31 @@
   };
   networking = {
     hostName = lib.mkForce ""; # set by cloud-init
-    useDHCP = false; # interfaces are configured by cloud-init
+    useDHCP = false; # configured below
+
+    # `devvm up` blocks the home network, including its DNS server.
+    nameservers = [
+      "1.1.1.1"
+      "8.8.8.8"
+    ];
+  };
+
+  # Take only an address and a route from the home network.
+  systemd.network = {
+    enable = true;
+    networks."10-lan" = {
+      matchConfig = {
+        Type = "ether";
+        Kind = "!*"; # not the virtual interfaces of containers
+      };
+      networkConfig = {
+        DHCP = "ipv4";
+        IPv6AcceptRA = false; # the firewall blocks IPv6
+      };
+      dhcpV4Config = {
+        UseDNS = false;
+        UseNTP = false;
+      };
+    };
   };
 }
