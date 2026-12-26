@@ -71,6 +71,7 @@ echo "ssh $*" >>"$T/ssh_log"
 case "$*" in
   *" true")
     [[ -z ${SSH_REFUSED:-} ]] || { echo "Permission denied (publickey)." >&2; exit 255; } ;;
+  *"mkdir -p ~/.pi/agent/sessions") mkdir -p "$T/vm/.pi/agent/sessions" ;;
   *"bash -s") HOME="$T/vm" PATH="$T/vmbin:$PATH" bash -s ;;
   *"/run/devvm/env"*) cat >"$T/env" ;;
   *"bash -l -s"*) cat >/dev/null ;;
@@ -78,8 +79,13 @@ case "$*" in
 esac
 EOF
 
+RSYNC=$(type -P rsync)
+export RSYNC
 fake rsync <<'EOF'
-[[ -z ${RSYNC_FAILS:-} ]]
+[[ -z ${RSYNC_FAILS:-} ]] || exit 1
+args=()
+for arg; do args+=("${arg/#*.devvm:/$T/vm/}"); done
+exec "$RSYNC" "${args[@]}"
 EOF
 fake sudo <<'EOF'
 [[ $1 == -n ]] && shift
@@ -117,7 +123,7 @@ code=0123456789abcdef0123456789abcdef
 # A VM "proj" with ID 101, created from this machine, with one pushed repo.
 setup() {
   chmod -R u+rwX "$T/vm" 2>/dev/null || true
-  rm -rf "$T/vm" "$T/vmbin" "$T/remote.git" "$HOME/.local"
+  rm -rf "$T/vm" "$T/vmbin" "$T/remote.git" "$HOME/.local" "$HOME/.pi"
   echo "Created by devvm: $code" >"$T/description"
   mkdir -p "$T/vm" "$T/vmbin" "$HOME/.local/state/devvm/proj"
   echo 101 >"$HOME/.local/state/devvm/proj/vmid"
@@ -350,13 +356,36 @@ fi
 
 # --- Saved sessions ----------------------------------------------------------
 
-setup; mkdir -p "$HOME/.local/share/devvm"; chmod 755 "$HOME/.local/share/devvm"
-devvm down proj || bad "sessions: down"
-if [[ -z $(find "$HOME/.local/share/devvm" -perm -g=r -o -perm -o=r) ]]; then
-  ok "sessions: private"
-else
-  bad "sessions: private"
-fi
+here=$HOME/.pi/agent/sessions
+there=$T/vm/.pi/agent/sessions
+group=--home-nima-proj--
+# session FILE CONTENT DATE
+session() { mkdir -p "$(dirname "$1")"; echo "$2" >"$1"; touch -d "$3" "$1"; }
+
+setup
+session "$there/$group/new.jsonl" vm 2026-01-01
+session "$there/$group/longer-in-vm.jsonl" vm 2026-01-02
+session "$here/$group/longer-in-vm.jsonl" local 2026-01-01
+session "$there/$group/continued-here.jsonl" vm 2026-01-01
+session "$here/$group/continued-here.jsonl" local 2026-01-02
+session "$there/--Users-nima-project--/planted.jsonl" vm 2026-01-01
+session "$there/planted.jsonl" vm 2026-01-01
+ln -s /etc/passwd "$there/$group/link.jsonl"
+destroys "sessions: down" 101 down proj
+sessions_are() {
+  if [[ $(cd "$here" && find . -type f -o -type l | sort | xargs grep -H .) == "$2" ]]; then ok "$1"; else
+    (cd "$here" && find . | sort) >>"$T/out"
+    bad "$1"
+  fi
+}
+sessions_are "sessions: newest copy wins, only the VM's own groups" "./$group/continued-here.jsonl:local
+./$group/longer-in-vm.jsonl:vm
+./$group/new.jsonl:vm"
+grep -q "Saved 2 pi session(s)" "$T/out" || bad "sessions: count"
+if [[ -z $(find "$here/$group/new.jsonl" -perm -g=r -o -perm -o=r) ]]; then ok "sessions: private"; else bad "sessions: private"; fi
+setup
+destroys "sessions: none" 101 down proj
+grep -q "Saved 0 pi session(s)" "$T/out" || bad "sessions: count of none"
 
 # -----------------------------------------------------------------------------
 

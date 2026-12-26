@@ -3,6 +3,7 @@
   callPackage,
   gitMinimal,
   jq,
+  rsync,
   runCommand,
 }:
 
@@ -11,6 +12,7 @@ runCommand "devvm-tests"
     nativeBuildInputs = [
       gitMinimal
       jq
+      rsync
     ];
   }
   ''

@@ -10,10 +10,9 @@
 # Settings (DEVVM_*) come from ./default.nix.
 
 shopt -s inherit_errexit
-umask 077 # local state and saved pi sessions are private
+umask 077 # local state and copied pi sessions are private
 
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/devvm"
-data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/devvm"
 pve_token=""
 
 usage() {
@@ -410,7 +409,7 @@ cmd_down() {
   vault_unlock
   load_pve_token
   unset BW_SESSION
-  local id code host="$name.devvm" found description problems sessions
+  local id code host="$name.devvm" found description problems sessions files
   id=$(<"$state_dir/$name/vmid")
   code=$(<"$state_dir/$name/code")
   # An empty code would match every description.
@@ -467,13 +466,18 @@ $problems"
     connected=""
   fi
 
-  # --no-links: only plain files are accepted from the VM.
-  sessions="$data_dir/sessions/$name-$(date +%Y%m%d-%H%M%S)"
-  mkdir -p "$data_dir"
-  chmod 700 "$data_dir" # may exist from before the umask
-  if [[ -n $connected ]] && mkdir -p "$sessions" && ssh -o ConnectTimeout=10 "$host" 'mkdir -p ~/.pi/agent/sessions' </dev/null &&
-    rsync -rt --no-links "$host:.pi/agent/sessions/" "$sessions/"; then
-    info "Saved pi sessions to $sessions"
+  # Copy to pi's own folder, so the sessions show up in `pi --resume`. It groups
+  # them by working directory. Accept only plain files, in the groups of the VM's
+  # home directory, so a VM cannot touch the sessions of local projects.
+  # --update: a session that was continued here is not replaced by an older one.
+  sessions="$HOME/.pi/agent/sessions"
+  mkdir -p "$sessions"
+  if [[ -n $connected ]] &&
+    ssh -o ConnectTimeout=10 "$host" 'mkdir -p ~/.pi/agent/sessions' </dev/null &&
+    files=$(rsync -rt --update --no-links --out-format=%n \
+      --include='/--home-nima-*/' --include='/--home-nima-*/**' --exclude='*' \
+      "$host:.pi/agent/sessions/" "$sessions/"); then
+    info "Saved $(grep -c '\.jsonl$' <<<"$files" || true) pi session(s) to $sessions"
   elif [[ -n $force ]]; then
     warn "could not save the pi sessions"
   else

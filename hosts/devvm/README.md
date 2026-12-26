@@ -30,7 +30,8 @@ devvm help
 
 Defaults are set in `pkgs/devvm/default.nix`.
 
-Pi sessions are saved to `~/.local/share/devvm/sessions/`.
+Pi sessions are saved to `~/.pi/agent/sessions/`, so `pi --resume` shows them.
+Their folder does not exist on your machine, so pi asks how to open them.
 
 ## Workflow
 
