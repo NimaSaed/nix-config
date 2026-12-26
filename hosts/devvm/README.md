@@ -54,9 +54,29 @@ Sign them on your own machine after reviewing:
    git push --force-with-lease
    ```
 
-4. On GitHub: open the pull request and merge it with **Create a merge commit**.
-   Not **Rebase and merge**, which drops the signatures.
-5. `devvm down repo`
+4. Open the pull request, but do not merge it on GitHub:
+
+   ```bash
+   gh pr create --fill
+   ```
+
+5. Merge the branch into `main` with a merge commit and push. GitHub then marks
+   the pull request as merged:
+
+   ```bash
+   git switch main
+   git pull --ff-only
+   git merge --no-ff --no-edit my-branch
+   git push origin main
+   ```
+
+   The `protect-main` ruleset rejects a fast-forward, so `--no-ff` is required.
+
+6. `devvm down repo`
+
+Merging locally keeps every commit on `main` signed by your key only. Anything
+GitHub commits for you is signed with its own key: the merge button, **Update
+branch**, edits in the web UI and review suggestions.
 
 If pi has to continue after step 3, first run this in the VM (it discards
 anything not pushed), then repeat from step 1:
