@@ -21,6 +21,7 @@ final: prev: {
 
   # Custom packages live under ../pkgs; the overlay only re-exports them so they
   # are reachable as pkgs.<name> from any host.
+  devvm = final.callPackage ../pkgs/devvm { };
   nebius-cli = final.callPackage ../pkgs/nebius-cli { };
   npc = final.callPackage ../pkgs/nebius-cli/npc.nix { };
   nebius-test-certs = final.callPackage ../pkgs/nebius-cli/test-certs.nix { };

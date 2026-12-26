@@ -181,6 +181,23 @@
         inputs.sops-nix.nixosModules.sops
       ];
 
+      # Ephemeral development VMs, cloned from a prebuilt image on Proxmox.
+      # Each variant has a hosts/devvm/<variant>.nix and home/nima/devvm/<variant>.nix.
+      # Not in colmena: they are replaced, never updated in place.
+      mkDevvm =
+        variant:
+        nixpkgs.lib.nixosSystem {
+          system = "x86_64-linux";
+          modules = [
+            sharedOverlayModule
+            ./hosts/devvm/${variant}.nix
+            home-manager.nixosModules.home-manager
+            ./hosts/common/home-manager.nix
+            { home-manager.users.nima = import ./home/nima/devvm/${variant}.nix; }
+          ];
+          specialArgs = { inherit inputs outputs; };
+        };
+
     in
     {
       # -------------------------------------------------------------------------
@@ -190,6 +207,13 @@
         x86_64-linux = nixpkgs.legacyPackages.x86_64-linux.nixfmt;
         aarch64-darwin = nixpkgs.legacyPackages.aarch64-darwin.nixfmt;
       };
+
+      # -------------------------------------------------------------------------
+      # Checks - Tests, run with `nix flake check`
+      # -------------------------------------------------------------------------
+      checks = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-darwin" ] (system: {
+        devvm = nixpkgs.legacyPackages.${system}.callPackage ./pkgs/devvm/test.nix { };
+      });
 
       # -------------------------------------------------------------------------
       # Overlays - Package modifications and custom packages
@@ -316,6 +340,10 @@
           ];
           specialArgs = { inherit inputs outputs; };
         };
+
+        # Devvm - ephemeral development VM for personal projects
+        # Build and upload the image: devvm image personal
+        devvm-personal = mkDevvm "personal";
       };
 
       # =========================================================================

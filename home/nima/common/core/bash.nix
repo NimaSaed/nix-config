@@ -105,9 +105,6 @@
             export HISTCONTROL=ignoredups
             export HISTTIMEFORMAT="%d/%m/%y %T "
 
-            # Make C-s work with C-r (search command)
-            stty stop undef
-
             # Append to history, don't overwrite
             shopt -s histappend
 
@@ -473,13 +470,6 @@
             export PATH="/Users/nima/.local/bin:$PATH"
 
             # =======================================================================
-            # Tmux Auto-Start (Optional - comment out if not desired)
-            # =======================================================================
-            if [ -z "$TMUX" ]; then
-                tmux new -t Main
-            fi
-
-            # =======================================================================
             # MSF (Metasploit) Docker Aliases
             # =======================================================================
             msf_path="''${HOME}/Dropbox/Projects/dockers/msf/docker-compose.yml"
@@ -493,6 +483,20 @@
                 alias msfstop="docker-compose -f ''${msf_path} stop"
                 alias msfdown="docker-compose -f ''${msf_path} down"
             fi
+    '';
+
+    # =========================================================================
+    # Interactive shells only
+    # =========================================================================
+    # bashrcExtra is also sourced for `ssh host command`, which has no terminal.
+    initExtra = ''
+      # Make C-s work with C-r (search command)
+      stty stop undef
+
+      # Tmux Auto-Start (Optional - comment out if not desired)
+      if [ -z "$TMUX" ]; then
+          tmux new -t Main
+      fi
     '';
   };
 }
